@@ -8,6 +8,7 @@ __pycache__
 .env.*
 !.env.example
 sessions
+data
 *.session
 *.session-journal
 tests
