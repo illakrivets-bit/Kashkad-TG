@@ -251,7 +251,7 @@ async def handle(c: CallbackQuery):
             reply_markup=back(),
         )
     elif action == "premium_commands":
-        lines = [f"ПРЕМИУМ-КОМАНДЫ — БЕСПЛАТНО ({len(PREMIUM)})"]
+        lines = [f"ДОПОЛНИТЕЛЬНЫЕ ИГРЫ ({len(PREMIUM)})"]
         lines.extend(f"/{name} — {description}" for name, description in PREMIUM.items())
         lines.append("Все команды сейчас бесплатные. Оплаты и подписок нет.")
         await c.message.edit_text("\n".join(lines), reply_markup=back())
