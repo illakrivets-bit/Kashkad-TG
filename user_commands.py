@@ -187,7 +187,7 @@ async def execute(name, args, event, client, premium_enabled=False):
 
     if name in {"guess", "quiz", "trivia", "riddle", "riddlex", "secretword", "vote",
                 "rps", "truth", "challenge", "duel", "bossfight", "treasure", "mystery",
-                "tournament", "storygame", "luckduel", "chain", "missionx", "finalround"}:
+                "tournament", "storygame", "luckduel", "chain", "missionx"}:
         if event.chat_id in GAMES:
             return "В этом чате уже идёт игра. Заверши её ответом или используй /cancelgame."
         if name == "guess":
@@ -238,6 +238,16 @@ async def execute(name, args, event, client, premium_enabled=False):
             }
             GAMES[event.chat_id] = {"kind": name, "until": now + timedelta(minutes=10)}
             return "🎮 " + prompts[name] + "\nДруг, твой ход!"
+    if name == "team":
+        names = [part.strip() for part in text.replace(",", "|").split("|") if part.strip()]
+        if len(names) < 2:
+            return "Формат: /team Игрок 1 | Игрок 2 | Игрок 3"
+        if len(names) > 20:
+            return "Можно разделить не более 20 игроков за раз."
+        random.shuffle(names)
+        first, second = names[::2], names[1::2]
+        return "⚔️ КОМАНДЫ KASKADZ\\nКоманда 1: " + ", ".join(first) + "\\nКоманда 2: " + ", ".join(second)
+
     if name == "cancelgame":
         if GAMES.pop(event.chat_id, None):
             return "Игра остановлена."
