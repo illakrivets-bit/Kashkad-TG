@@ -12,7 +12,7 @@ RUN python -m pip install --no-cache-dir --upgrade pip \
 COPY . .
 
 RUN useradd --create-home --uid 10001 appuser \
-    && mkdir -p /app/sessions \
+    && mkdir -p /app/sessions /app/data \
     && chown -R appuser:appuser /app
 
 USER appuser
