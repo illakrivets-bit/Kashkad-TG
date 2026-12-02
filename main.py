@@ -148,7 +148,7 @@ async def info_command(message: Message):
     if not await owner_only(message):
         return
     await message.answer(
-        "KASKADZ — Telegram-бот для управления подключением собственного аккаунта.\n"
+        "KASKADZ — игры, викторины и безобидные розыгрыши с другом через подключённый аккаунт.\n"
         "Создатель: @Kaskadz_official"
     )
 
