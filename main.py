@@ -89,7 +89,7 @@ def menu(connected=False):
     rows = [
         [InlineKeyboardButton(text="Информация", callback_data="info")],
         [InlineKeyboardButton(text="Команды", callback_data="commands")],
-        [InlineKeyboardButton(text="ПРЕМИУМ-КОМАНДЫ (БЕСПЛАТНО)", callback_data="premium_commands")],
+        [InlineKeyboardButton(text="ДОПОЛНИТЕЛЬНЫЕ ИГРЫ", callback_data="premium_commands")],
         [InlineKeyboardButton(text="О создателе", callback_data="creator")],
         [InlineKeyboardButton(text="Подключить аккаунт", callback_data="connect")],
     ]
@@ -136,7 +136,9 @@ async def help_command(message: Message):
         "/time — время сервера\n"
         "/calc выражение — калькулятор\n"
         "/profile — информация о подключённом аккаунте\n"
-        "/info — информация о KASKADZ",
+        "/info — информация о KASKADZ\n\n"
+        "После подключения аккаунта доступны игры с другом: /quiz, /guess, /rps, /vote, /truth, /challenge, /troll.\n"
+        "Полный список команд: /help в личном чате с другом.",
         parse_mode="HTML",
     )
 
@@ -242,7 +244,10 @@ async def handle(c: CallbackQuery):
         await c.message.edit_text(
             "/start — главное меню\n/help — список команд\n/status — статус\n"
             "/ping — проверка отклика\n/id — ID чата\n/time — время\n"
-            "/calc — калькулятор\n/profile — подключённый аккаунт\n/info — о боте\n\n115 обычных команд: /free в личном чате\n15 Premium-команд сейчас бесплатны: кнопка в меню.",
+            "/calc — калькулятор\n/profile — подключённый аккаунт\n/info — о боте\n\n"
+            "Игры с другом: /quiz, /guess, /rps, /vote, /truth, /challenge, /troll.\n"
+            "Полный список: /help в личном чате после подключения аккаунта.\n"
+            "Дополнительные игры: кнопка в меню.",
             reply_markup=back(),
         )
     elif action == "premium_commands":
@@ -397,8 +402,8 @@ async def restore():
 async def main():
     await restore()
     await bot.set_my_name("KASKADZ")
-    await bot.set_my_short_description("Личная панель KASKADZ для подключения собственного Telegram-аккаунта.")
-    await bot.set_my_description("KASKADZ — личный Telegram-бот для подключения собственного аккаунта через QR и запуска команд владельцем в личных чатах. Все команды сейчас бесплатны.")
+    await bot.set_my_short_description("Игры, викторины и дружеские розыгрыши с KASKADZ.")
+    await bot.set_my_description("KASKADZ — дружеские игры, викторины и безобидные розыгрыши в личных Telegram-чатах. Подключи свой аккаунт и играй с другом.")
     await bot.set_my_commands([
         BotCommand(command="start", description="Открыть главное меню"),
         BotCommand(command="help", description="Список команд"),
