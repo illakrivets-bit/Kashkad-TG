@@ -185,7 +185,7 @@ def _calc(expr):
 def _help_page(premium=False):
     source = PREMIUM if premium else FREE
     label = "ПРЕМИУМ-КОМАНДЫ (БЕСПЛАТНО)" if premium else "БЕСПЛАТНЫЕ КОМАНДЫ"
-    lines = [f"{label} КОМАНДЫ ({len(source)})"]
+    lines = [f"{label} ({len(source)})"]
     lines.extend(f"/{name} — {desc}" for name, desc in source.items())
     return "\n".join(lines)
 
