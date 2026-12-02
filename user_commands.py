@@ -1,8 +1,12 @@
 """KASKADZ: friendly chat interactions and mini-games for the owner's linked account."""
 import ast
+import json
 import operator
+import os
 import random
+import sqlite3
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from telethon import events
 
@@ -88,7 +92,63 @@ PREMIUM = {
 
 ALL = {**FREE, **PREMIUM}
 STARTED_AT = datetime.now().astimezone()
-GAMES = {}  # One temporary game per private chat; no message history is stored.
+
+
+class PersistentGameStore(dict):
+    """Small SQLite-backed store for active game state; chat messages are never stored."""
+
+    def __init__(self, db_path=None):
+        super().__init__()
+        self.db_path = Path(db_path or os.getenv("KASKADZ_DB_PATH", "data/kaskadz.sqlite3"))
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(self.db_path, timeout=10) as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS active_games "
+                "(chat_id TEXT PRIMARY KEY, state_json TEXT NOT NULL)"
+            )
+            rows = db.execute("SELECT chat_id, state_json FROM active_games").fetchall()
+        for chat_id, raw_state in rows:
+            state = json.loads(raw_state)
+            if "until" in state:
+                state["until"] = datetime.fromisoformat(state["until"])
+            super().__setitem__(int(chat_id), state)
+
+    def _write(self, chat_id, state):
+        raw_state = json.dumps(
+            state,
+            ensure_ascii=False,
+            default=lambda value: value.isoformat() if isinstance(value, datetime) else str(value),
+        )
+        with sqlite3.connect(self.db_path, timeout=10) as db:
+            db.execute(
+                "INSERT INTO active_games(chat_id, state_json) VALUES(?, ?) "
+                "ON CONFLICT(chat_id) DO UPDATE SET state_json=excluded.state_json",
+                (str(chat_id), raw_state),
+            )
+
+    def __setitem__(self, chat_id, state):
+        super().__setitem__(chat_id, state)
+        self._write(chat_id, state)
+
+    def save(self, chat_id):
+        if chat_id in self:
+            self._write(chat_id, self[chat_id])
+
+    def pop(self, chat_id, default=None):
+        existed = chat_id in self
+        result = super().pop(chat_id, default)
+        if existed:
+            with sqlite3.connect(self.db_path, timeout=10) as db:
+                db.execute("DELETE FROM active_games WHERE chat_id = ?", (str(chat_id),))
+        return result
+
+    def clear(self):
+        super().clear()
+        with sqlite3.connect(self.db_path, timeout=10) as db:
+            db.execute("DELETE FROM active_games")
+
+
+GAMES = PersistentGameStore()
 
 QUIZZES = [
     ("Какая планета известна своими кольцами?", "сатурн"),
@@ -377,6 +437,7 @@ def install(client, premium_enabled=True):
                 await event.respond("Напиши целое число от 1 до 20.")
                 return
             state["tries"] += 1
+            GAMES.save(event.chat_id)
             target = state["answer"]
             if number == target:
                 GAMES.pop(event.chat_id, None)
@@ -389,6 +450,7 @@ def install(client, premium_enabled=True):
             return
         if kind in {"answer"}:
             state["tries"] += 1
+            GAMES.save(event.chat_id)
             if answer == state["answer"] or (state["answer"] == "6" and answer == "шесть"):
                 GAMES.pop(event.chat_id, None)
                 await event.respond("✅ Правильно! Отличный ответ.")
