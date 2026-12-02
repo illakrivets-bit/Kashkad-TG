@@ -20,6 +20,7 @@ from aiogram.types import (
 )
 from dotenv import load_dotenv
 from telethon import TelegramClient
+from user_commands import install as install_user_commands
 from telethon.errors import SessionPasswordNeededError
 
 load_dotenv()
@@ -27,6 +28,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 API_ID = os.getenv("API_ID", "").strip()
 API_HASH = os.getenv("API_HASH", "").strip()
 OWNER_ID = os.getenv("OWNER_TELEGRAM_ID", "").strip()
+PREMIUM_ENABLED = os.getenv("PREMIUM_ENABLED", "false").strip().lower() == "true"
 
 if not BOT_TOKEN or not API_ID.isdigit() or not API_HASH or not OWNER_ID.isdigit():
     raise SystemExit("Fill BOT_TOKEN, API_ID, API_HASH and OWNER_TELEGRAM_ID in .env")
@@ -307,7 +309,8 @@ async def connect_account(chat_id):
         await temp.connect()
         if await temp.is_user_authorized():
             client = temp
-            await bot.send_message(chat_id, "Аккаунт уже авторизован.", reply_markup=menu(True))
+            install_user_commands(client, premium_enabled=PREMIUM_ENABLED)
+            await bot.send_message(chat_id, "Аккаунт уже авторизован. Команды / доступны в личных чатах.", reply_markup=menu(True))
             return
         qr_login = await temp.qr_login()
         image = qrcode.make(qr_login.url)
@@ -344,6 +347,7 @@ async def connect_account(chat_id):
             path.with_suffix(".session").unlink(missing_ok=True)
             return
         client = temp
+        install_user_commands(client, premium_enabled=PREMIUM_ENABLED)
         me = await client.get_me()
         name = f"@{me.username}" if me.username else str(me.id)
         await bot.send_message(
@@ -378,6 +382,7 @@ async def restore():
         await temp.connect()
         if await temp.is_user_authorized():
             client = temp
+            install_user_commands(client, premium_enabled=PREMIUM_ENABLED)
         else:
             await temp.disconnect()
     except Exception:
