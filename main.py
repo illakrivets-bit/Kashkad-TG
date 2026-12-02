@@ -20,7 +20,7 @@ from aiogram.types import (
 )
 from dotenv import load_dotenv
 from telethon import TelegramClient
-from user_commands import install as install_user_commands
+from user_commands import FREE, PREMIUM, install as install_user_commands
 from telethon.errors import SessionPasswordNeededError
 
 load_dotenv()
@@ -28,7 +28,6 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 API_ID = os.getenv("API_ID", "").strip()
 API_HASH = os.getenv("API_HASH", "").strip()
 OWNER_ID = os.getenv("OWNER_TELEGRAM_ID", "").strip()
-PREMIUM_ENABLED = os.getenv("PREMIUM_ENABLED", "false").strip().lower() == "true"
 
 if not BOT_TOKEN or not API_ID.isdigit() or not API_HASH or not OWNER_ID.isdigit():
     raise SystemExit("Fill BOT_TOKEN, API_ID, API_HASH and OWNER_TELEGRAM_ID in .env")
@@ -90,6 +89,7 @@ def menu(connected=False):
     rows = [
         [InlineKeyboardButton(text="Информация", callback_data="info")],
         [InlineKeyboardButton(text="Команды", callback_data="commands")],
+        [InlineKeyboardButton(text="ПРЕМИУМ-КОМАНДЫ (БЕСПЛАТНО)", callback_data="premium_commands")],
         [InlineKeyboardButton(text="О создателе", callback_data="creator")],
         [InlineKeyboardButton(text="Подключить аккаунт", callback_data="connect")],
     ]
@@ -242,9 +242,14 @@ async def handle(c: CallbackQuery):
         await c.message.edit_text(
             "/start — главное меню\n/help — список команд\n/status — статус\n"
             "/ping — проверка отклика\n/id — ID чата\n/time — время\n"
-            "/calc — калькулятор\n/profile — подключённый аккаунт\n/info — о боте",
+            "/calc — калькулятор\n/profile — подключённый аккаунт\n/info — о боте\n\n115 обычных команд: /free в личном чате\n15 Premium-команд сейчас бесплатны: кнопка в меню.",
             reply_markup=back(),
         )
+    elif action == "premium_commands":
+        lines = [f"ПРЕМИУМ-КОМАНДЫ — БЕСПЛАТНО ({len(PREMIUM)})"]
+        lines.extend(f"/{name} — {description}" for name, description in PREMIUM.items())
+        lines.append("Все команды сейчас бесплатные. Оплаты и подписок нет.")
+        await c.message.edit_text("\n".join(lines), reply_markup=back())
     elif action == "creator":
         await c.message.edit_text("Создатель: @Kaskadz_official", reply_markup=back())
     elif action == "connect":
@@ -309,7 +314,7 @@ async def connect_account(chat_id):
         await temp.connect()
         if await temp.is_user_authorized():
             client = temp
-            install_user_commands(client, premium_enabled=PREMIUM_ENABLED)
+            install_user_commands(client, premium_enabled=True)
             await bot.send_message(chat_id, "Аккаунт уже авторизован. Команды / доступны в личных чатах.", reply_markup=menu(True))
             return
         qr_login = await temp.qr_login()
@@ -347,7 +352,7 @@ async def connect_account(chat_id):
             path.with_suffix(".session").unlink(missing_ok=True)
             return
         client = temp
-        install_user_commands(client, premium_enabled=PREMIUM_ENABLED)
+        install_user_commands(client, premium_enabled=True)
         me = await client.get_me()
         name = f"@{me.username}" if me.username else str(me.id)
         await bot.send_message(
@@ -382,7 +387,7 @@ async def restore():
         await temp.connect()
         if await temp.is_user_authorized():
             client = temp
-            install_user_commands(client, premium_enabled=PREMIUM_ENABLED)
+            install_user_commands(client, premium_enabled=True)
         else:
             await temp.disconnect()
     except Exception:
@@ -391,6 +396,9 @@ async def restore():
 
 async def main():
     await restore()
+    await bot.set_my_name("KASKADZ")
+    await bot.set_my_short_description("Личная панель KASKADZ для подключения собственного Telegram-аккаунта.")
+    await bot.set_my_description("KASKADZ — личный Telegram-бот для подключения собственного аккаунта через QR и запуска команд владельцем в личных чатах. Все команды сейчас бесплатны.")
     await bot.set_my_commands([
         BotCommand(command="start", description="Открыть главное меню"),
         BotCommand(command="help", description="Список команд"),
