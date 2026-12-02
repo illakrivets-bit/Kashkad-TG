@@ -13,3 +13,7 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+
+# Runtime database
+data/
+*.sqlite3
