@@ -62,3 +62,8 @@ Docker Compose keeps the Telethon session in a named persistent volume and resta
 ## Automated checks
 
 GitHub Actions runs Python compilation and the unit tests on pushes and pull requests to `main`. The checks do not replace a live Telegram test with the bot and the owner's own account.
+
+
+### Persistent game state
+
+Active game metadata (game type, answer/options, attempts and expiry time) is stored in `data/kaskadz.sqlite3`. Message history is not stored. When using Docker Compose, the database is kept in the persistent `kaskadz_data` volume.
