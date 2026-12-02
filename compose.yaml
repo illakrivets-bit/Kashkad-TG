@@ -6,4 +6,7 @@ services:
     env_file:
       - .env
     volumes:
-      - ./sessions:/app/sessions
+      - kaskadz_sessions:/app/sessions
+
+volumes:
+  kaskadz_sessions:
