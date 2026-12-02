@@ -237,7 +237,7 @@ async def handle(c: CallbackQuery):
         )
     elif action == "info":
         await c.message.edit_text(
-            "KASKADZ — личная панель подключения собственного Telegram-аккаунта через QR.",
+            "KASKADZ — игры, викторины и дружеские розыгрыши с подключённого аккаунта.",
             reply_markup=back(),
         )
     elif action == "commands":
