@@ -14,7 +14,7 @@ Private Telegram bot panel for linking your own Telegram account through QR logi
 1. Install Python 3.11+.
 2. Create a bot with [@BotFather](https://t.me/BotFather).
 3. Get API_ID and API_HASH from [my.telegram.org](https://my.telegram.org).
-4. Get your numeric Telegram ID (for example, from @userinfobot). Copy .env.example to .env and fill all four values. Use the numeric ID for OWNER_TELEGRAM_ID; the public @Kaskadz_official username is only the creator label.
+4. Get your numeric Telegram ID (for example, from @userinfobot). Copy .env.example to .env and fill all four values. Use the numeric ID belonging to the @Kaskadz_official account for OWNER_TELEGRAM_ID. Access is checked by numeric ID because usernames can change.
 5. Install packages: `python -m pip install -r requirements.txt`.
 6. Start: `python main.py`.
 
