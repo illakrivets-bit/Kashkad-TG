@@ -1,0 +1,9 @@
+services:
+  kaskadz:
+    build: .
+    container_name: kaskadz
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./sessions:/app/sessions
