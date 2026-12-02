@@ -24,6 +24,7 @@ FREE = {
     "ping": "Проверка отклика",
     "status": "Состояние KASKADZ",
     "uptime": "Время работы сессии (текущий запуск)",
+    "session": "Проверить активность подключённой сессии",
     "whereami": "Тип текущего чата",
     "chatname": "Название/имя собеседника",
     "chars": "Количество символов в аргументе",
@@ -213,6 +214,7 @@ async def execute(name, args, event, client, premium_enabled=False):
     if name == "name": return " ".join(x for x in [me.first_name, me.last_name] if x) or "Имя не задано."
     if name == "ping": return "🏓 KASKADZ: Pong!"
     if name == "status": return "🟢 Подключённая сессия активна."
+    if name == "session": return "🔐 Сессия подключённого аккаунта активна."
     if name == "uptime": return f"Сессия запущена: {STARTED_AT.strftime('%d.%m.%Y %H:%M:%S %Z')}"
     if name == "whereami": return "📍 Личный чат" if event.is_private else "Команда работает только в личных чатах."
     if name == "chatname":
