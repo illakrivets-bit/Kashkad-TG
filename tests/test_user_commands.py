@@ -1,7 +1,9 @@
 import asyncio
+import tempfile
 import unittest
+from datetime import datetime, timedelta
 
-from user_commands import FREE, PREMIUM, GAMES, _calc, _normal, execute
+from user_commands import FREE, PREMIUM, GAMES, PersistentGameStore, _calc, _normal, execute
 
 
 class DummyEvent:
@@ -30,6 +32,23 @@ class UserCommandTests(unittest.TestCase):
             self.assertEqual(GAMES[DummyEvent.chat_id]["kind"], "finalround")
             GAMES.clear()
         asyncio.run(run())
+
+
+    def test_game_state_survives_store_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db_path = f"{folder}/games.sqlite3"
+            first = PersistentGameStore(db_path)
+            expiry = datetime.now().astimezone() + timedelta(minutes=10)
+            first[987] = {"kind": "guess", "answer": 12, "tries": 2, "until": expiry}
+
+            second = PersistentGameStore(db_path)
+            self.assertEqual(second[987]["kind"], "guess")
+            self.assertEqual(second[987]["answer"], 12)
+            self.assertEqual(second[987]["tries"], 2)
+            self.assertEqual(second[987]["until"], expiry)
+            second.pop(987)
+            third = PersistentGameStore(db_path)
+            self.assertNotIn(987, third)
 
     def test_team_command_is_registered_and_splits_names(self):
         async def run():
