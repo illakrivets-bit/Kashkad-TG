@@ -246,7 +246,7 @@ async def execute(name, args, event, client, premium_enabled=False):
             return "Можно разделить не более 20 игроков за раз."
         random.shuffle(names)
         first, second = names[::2], names[1::2]
-        return "⚔️ КОМАНДЫ KASKADZ\\nКоманда 1: " + ", ".join(first) + "\\nКоманда 2: " + ", ".join(second)
+        return "⚔️ КОМАНДЫ KASKADZ\nКоманда 1: " + ", ".join(first) + "\nКоманда 2: " + ", ".join(second)
 
     if name == "cancelgame":
         if GAMES.pop(event.chat_id, None):
