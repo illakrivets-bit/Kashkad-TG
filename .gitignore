@@ -1,6 +1,14 @@
+# Local secrets
 .env
+.env.*
+!.env.example
+
+# Telegram account sessions - never publish
+sessions/
 *.session
 *.session-journal
+
+# Python
 __pycache__/
 *.py[cod]
 .venv/

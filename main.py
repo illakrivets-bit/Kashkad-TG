@@ -1,165 +1,191 @@
-import ast
 import asyncio
-import operator
+import logging
 import os
-from datetime import datetime
+from io import BytesIO
+from pathlib import Path
 
+import qrcode
+from aiogram import Bot, Dispatcher, F
+from aiogram.filters import CommandStart
+from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from dotenv import load_dotenv
-from telethon import TelegramClient, events
+from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError
 
 load_dotenv()
-
+BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 API_ID = os.getenv("API_ID", "").strip()
 API_HASH = os.getenv("API_HASH", "").strip()
-SESSION_NAME = "kaskadz_session"
+OWNER_ID = os.getenv("OWNER_TELEGRAM_ID", "").strip()
+if not BOT_TOKEN or not API_ID.isdigit() or not API_HASH or not OWNER_ID.isdigit():
+    raise SystemExit("Fill BOT_TOKEN, API_ID, API_HASH and OWNER_TELEGRAM_ID in .env")
 
-if not API_ID.isdigit() or not API_HASH:
-    raise SystemExit("Set API_ID and API_HASH in your local .env file first.")
+OWNER_ID = int(OWNER_ID)
+SESSIONS = Path("sessions")
+SESSIONS.mkdir(mode=0o700, parents=True, exist_ok=True)
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("kaskadz")
+bot = Bot(BOT_TOKEN)
+dp = Dispatcher()
+client = None
+connecting = False
 
-client = TelegramClient(SESSION_NAME, int(API_ID), API_HASH)
+def menu(connected=False):
+    rows = [
+        [InlineKeyboardButton(text="Информация", callback_data="info")],
+        [InlineKeyboardButton(text="Команды", callback_data="commands")],
+        [InlineKeyboardButton(text="О создателе", callback_data="creator")],
+        [InlineKeyboardButton(text="Подключить аккаунт", callback_data="connect")],
+    ]
+    if connected:
+        rows.append([InlineKeyboardButton(text="Отключить аккаунт", callback_data="disconnect")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
+def back():
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Назад", callback_data="home")]])
 
-async def login():
-    if await client.is_user_authorized():
+def is_connected():
+    return client is not None and client.is_connected()
+
+@dp.message(CommandStart())
+async def start(message: Message):
+    if message.from_user.id != OWNER_ID:
+        await message.answer("Доступ закрыт.")
         return
+    await message.answer("<b>KASKADZ</b>\nПанель управления Telegram.", reply_markup=menu(is_connected()), parse_mode="HTML")
 
-    print("\nKASKADZ login")
-    print("1 — QR code")
-    print("2 — phone number")
-    choice = input("Choose login method: ").strip()
+@dp.callback_query()
+async def handle(c: CallbackQuery):
+    global connecting, client
+    if c.from_user.id != OWNER_ID:
+        await c.answer("Доступ закрыт.", show_alert=True)
+        return
+    action = c.data
+    if action == "home":
+        await c.message.edit_text("<b>KASKADZ</b>\nПанель управления Telegram.", reply_markup=menu(is_connected()), parse_mode="HTML")
+    elif action == "info":
+        await c.message.edit_text("KASKADZ — личная панель подключения собственного Telegram-аккаунта через QR.", reply_markup=back())
+    elif action == "commands":
+        await c.message.edit_text("/start — открыть меню\nПодключение и отключение доступны кнопками.", reply_markup=back())
+    elif action == "creator":
+        await c.message.edit_text("Создатель: @Kaskadz_official", reply_markup=back())
+    elif action == "connect":
+        if is_connected():
+            await c.answer("Аккаунт уже подключён.", show_alert=True)
+            return
+        await c.message.edit_text(
+            "<b>Важно перед подключением</b>\n\n"
+            "Сессия получает широкий доступ к аккаунту и будет храниться на сервере, "
+            "где запущен KASKADZ. Оператор сервера потенциально может использовать этот доступ. "
+            "Продолжай только на устройстве/сервере, которому доверяешь.\n\n"
+            "QR-код — секретный временный ключ. Не пересылай его. Бот не запрашивает "
+            "коды входа или пароль двухэтапной проверки. Подключай только свой аккаунт.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="Согласен", callback_data="consent")],
+                [InlineKeyboardButton(text="Отмена", callback_data="home")],
+            ]),
+            parse_mode="HTML",
+        )
+    elif action == "consent":
+        if connecting:
+            await c.answer("Подключение уже выполняется.", show_alert=True)
+            return
+        if is_connected():
+            await c.answer("Аккаунт уже подключён.", show_alert=True)
+            return
+        connecting = True
+        await c.answer()
+        asyncio.create_task(connect_account(c.message.chat.id))
+        return
+    elif action == "disconnect":
+        if not is_connected():
+            await c.answer("Аккаунт не подключён.", show_alert=True)
+            return
+        try:
+            await client.log_out()
+            await client.disconnect()
+            client = None
+            (SESSIONS / "owner.session").unlink(missing_ok=True)
+            (SESSIONS / "owner.session-journal").unlink(missing_ok=True)
+            await c.message.edit_text("Аккаунт отключён, сессия отозвана.", reply_markup=menu())
+        except Exception:
+            log.exception("Disconnect failed")
+            await c.message.answer("Не удалось отключить автоматически. Отзови сеанс в Telegram → Настройки → Устройства.")
+    else:
+        await c.answer("Неизвестное действие.", show_alert=True)
+        return
+    await c.answer()
 
+async def connect_account(chat_id):
+    global client, connecting
+    path = SESSIONS / "owner"
+    temp = TelegramClient(str(path), int(API_ID), API_HASH)
+    qr_message_id = None
     try:
-        if choice == "1":
-            qr = await client.qr_login()
-            print("\nScan this QR link in Telegram > Settings > Devices > Link Desktop Device:")
-            print(qr.url)
-            print("Keep this window open until login finishes.")
-            await qr.wait()
-        elif choice == "2":
-            phone = input("Phone number with country code: ").strip()
-            sent = await client.send_code_request(phone)
-            code = input("Telegram login code: ").strip().replace(" ", "")
+        await temp.connect()
+        if await temp.is_user_authorized():
+            client = temp
+            await bot.send_message(chat_id, "Аккаунт уже авторизован.", reply_markup=menu(True))
+            return
+        qr_login = await temp.qr_login()
+        image = qrcode.make(qr_login.url)
+        data = BytesIO()
+        image.save(data, format="PNG")
+        sent = await bot.send_photo(
+            chat_id,
+            BufferedInputFile(data.getvalue(), filename="kaskadz-qr.png"),
+            caption="Telegram → Настройки → Устройства → Подключить устройство. Отсканируй QR в официальном приложении. Не пересылай его. Код действует до 2 минут.",
+        )
+        qr_message_id = sent.message_id
+        try:
+            await qr_login.wait(timeout=120)
+        except asyncio.TimeoutError:
+            await bot.send_message(chat_id, "QR-код истёк. Начни подключение заново.", reply_markup=menu())
+            await temp.disconnect()
+            path.with_suffix(".session").unlink(missing_ok=True)
+            return
+        except SessionPasswordNeededError:
+            await bot.send_message(chat_id, "Нужна дополнительная проверка. Я не запрашиваю пароль в чате. Подключение остановлено; проверь Telegram → Настройки → Устройства.", reply_markup=menu())
+            await temp.disconnect()
+            path.with_suffix(".session").unlink(missing_ok=True)
+            return
+        client = temp
+        me = await client.get_me()
+        name = f"@{me.username}" if me.username else str(me.id)
+        await bot.send_message(chat_id, f"Аккаунт подключён: <b>{name}</b>\nСеанс активен, пока ты не отключишь его здесь или в Telegram → Устройства.", reply_markup=menu(True), parse_mode="HTML")
+    except Exception:
+        log.exception("QR login failed")
+        if temp.is_connected():
+            await temp.disconnect()
+        await bot.send_message(chat_id, "Не удалось подключить аккаунт. Проверь настройки и попробуй снова.", reply_markup=menu())
+    finally:
+        if qr_message_id:
             try:
-                await client.sign_in(phone=phone, code=code, phone_code_hash=sent.phone_code_hash)
-            except SessionPasswordNeededError:
-                password = input("Two-step verification password: ")
-                await client.sign_in(password=password)
-        else:
-            raise SystemExit("Unknown option.")
-    except SessionPasswordNeededError:
-        password = input("Two-step verification password: ")
-        await client.sign_in(password=password)
+                await bot.delete_message(chat_id, qr_message_id)
+            except Exception:
+                pass
+        connecting = False
 
-
-# A small arithmetic parser: no eval(), variables, imports, or function calls.
-_ALLOWED_OPERATORS = {
-    ast.Add: operator.add,
-    ast.Sub: operator.sub,
-    ast.Mult: operator.mul,
-    ast.Div: operator.truediv,
-    ast.FloorDiv: operator.floordiv,
-    ast.Mod: operator.mod,
-    ast.Pow: operator.pow,
-    ast.USub: operator.neg,
-    ast.UAdd: operator.pos,
-}
-
-
-def safe_calculate(expression: str):
-    if len(expression) > 100:
-        raise ValueError("Expression is too long.")
-
-    def visit(node):
-        if isinstance(node, ast.Expression):
-            return visit(node.body)
-        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
-            return node.value
-        if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_OPERATORS:
-            left, right = visit(node.left), visit(node.right)
-            if isinstance(node.op, ast.Pow) and abs(right) > 8:
-                raise ValueError("Exponent is too large.")
-            result = _ALLOWED_OPERATORS[type(node.op)](left, right)
-            if abs(result) > 10**100:
-                raise ValueError("Result is too large.")
-            return result
-        if isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_OPERATORS:
-            return _ALLOWED_OPERATORS[type(node.op)](visit(node.operand))
-        raise ValueError("Only basic arithmetic is allowed.")
-
-    return visit(ast.parse(expression, mode="eval"))
-
-
-HELP = """KASKADZ — commands
-
-.help — show commands
-.id — show this chat ID
-.info — show basic chat information
-.time — show local device time
-.calc 12 * (4 + 2) — calculate
-.status — show connection status
-
-Commands work only when you send them yourself in a private chat.
-"""
-
-
-@client.on(events.NewMessage(outgoing=True))
-async def command_handler(event):
-    if not event.is_private:
-        return
-
-    message = (event.raw_text or "").strip()
-    if not message.startswith("."):
-        return
-
-    command, _, argument = message.partition(" ")
-    command = command.lower()
-
+async def restore():
+    global client
+    temp = TelegramClient(str(SESSIONS / "owner"), int(API_ID), API_HASH)
     try:
-        if command == ".help":
-            await event.reply(HELP)
-        elif command == ".id":
-            await event.reply(f"Chat ID: {event.chat_id}")
-        elif command == ".info":
-            chat = await event.get_chat()
-            title = (
-                getattr(chat, "first_name", None)
-                or getattr(chat, "title", None)
-                or getattr(chat, "username", None)
-                or "Private chat"
-            )
-            username = getattr(chat, "username", None)
-            await event.reply(
-                f"Name: {title}\n"
-                f"Username: @{username}" if username else f"Name: {title}\nUsername: not set"
-            )
-        elif command == ".time":
-            await event.reply(f"Device time: {datetime.now().astimezone().strftime('%Y-%m-%d %H:%M:%S %Z')}")
-        elif command == ".calc":
-            if not argument.strip():
-                await event.reply("Usage: .calc 12 * (4 + 2)")
-            else:
-                await event.reply(f"Result: {safe_calculate(argument.strip())}")
-        elif command == ".status":
-            me = await client.get_me()
-            label = f"@{me.username}" if me.username else (me.first_name or "Account")
-            await event.reply(f"KASKADZ is connected.\nAccount: {label}\nUser ID: {me.id}")
-    except Exception as exc:
-        await event.reply(f"Error: {type(exc).__name__}: {exc}")
-
+        await temp.connect()
+        if await temp.is_user_authorized():
+            client = temp
+        else:
+            await temp.disconnect()
+    except Exception:
+        log.exception("Session restore failed")
 
 async def main():
-    await client.connect()
-    await login()
-    me = await client.get_me()
-    print(f"\nKASKADZ connected as {me.first_name or me.id}.")
-    print("Open Telegram and send .help in a private chat to yourself.")
-    print("Press Ctrl+C to stop.")
-    await client.run_until_disconnected()
-
+    await restore()
+    try:
+        await dp.start_polling(bot)
+    finally:
+        if is_connected():
+            await client.disconnect()
+        await bot.session.close()
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        print("\nKASKADZ stopped.")
+    asyncio.run(main())
