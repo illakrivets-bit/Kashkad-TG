@@ -1,376 +1,458 @@
-"""KASKADZ commands executed in the linked owner's private chats.
-
-The linked user account only reacts to commands sent by its owner.
-This module never bulk-sends messages, edits/deletes other people's messages,
-or attempts to restrict another participant's Telegram account.
-"""
+"""KASKADZ: friendly chat interactions and mini-games for the owner's linked account."""
 import ast
 import operator
 import random
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from telethon import events
 
 FREE = {
-    # Chat and account information (15)
-    "id": "Показать ID чата и командного сообщения",
-    "chat": "Краткая информация о чате",
-    "date": "Текущая дата",
-    "time": "Текущее время",
-    "profile": "Профиль подключённого аккаунта",
-    "myid": "ID подключённого аккаунта",
-    "username": "Username подключённого аккаунта",
-    "name": "Имя подключённого аккаунта",
-    "ping": "Проверка отклика",
-    "status": "Состояние KASKADZ",
-    "uptime": "Время работы сессии (текущий запуск)",
-    "session": "Проверить активность подключённой сессии",
-    "whereami": "Тип текущего чата",
-    "chatname": "Название/имя собеседника",
-    "chars": "Количество символов в аргументе",
-    "words": "Количество слов в аргументе",
-    # Games and random (20)
-    "coin": "Подбросить монету",
-    "dice": "Бросить кубик 1–6",
-    "d20": "Бросить кубик 1–20",
-    "random": "Случайное число; можно указать границы",
-    "choose": "Выбрать один вариант из списка через |",
-    "8ball": "Шуточный ответ на вопрос",
-    "fortune": "Случайное предсказание",
-    "riddle": "Загадка",
-    "trivia": "Случайный вопрос-викторина",
-    "truth": "Безопасный вопрос для игры",
-    "challenge": "Безопасное мини-задание",
-    "number": "Угадать число (подсказка)",
-    "yesno": "Случайный ответ да/нет",
-    "team": "Случайно разделить список на две команды",
-    "lottery": "Случайный номер билета",
-    "flip": "Орёл или решка",
-    "roll": "Бросить кубик",
-    "rate": "Случайная оценка идеи от 1 до 10",
-    "duel": "Шуточный дуэльный бросок без вреда",
-    "quiz": "Короткий вопрос на эрудицию",
-    # Text tools (15)
-    "upper": "Преобразовать текст в ВЕРХНИЙ РЕГИСТР",
-    "lower": "Преобразовать текст в нижний регистр",
-    "reverse": "Перевернуть текст",
-    "clap": "Добавить 👏 между словами",
-    "spaces": "Убрать лишние пробелы",
-    "count": "Посчитать символы и слова",
-    "mock": "Шуточный чередующийся регистр",
-    "bold": "Выделить текст псевдо-жирным Unicode",
-    "limit": "Посчитать сообщения собеседника и уведомить о достижении лимита",
-    "emoji": "Добавить нейтральные эмодзи",
-    "quote": "Оформить текст как цитату",
-    "frame": "Добавить рамку к тексту",
-    "mirror": "Перевернуть порядок слов",
-    "repeat": "Повторить фразу один раз",
-    "clean": "Убрать повторяющиеся пробелы и пустые строки",
-    # Calculations and utilities (15)
-    "calc": "Безопасный калькулятор",
-    "sum": "Сложить числа через пробел",
-    "avg": "Среднее арифметическое",
-    "min": "Минимальное число",
-    "max": "Максимальное число",
-    "percent": "Посчитать процент: /percent число процент",
-    "square": "Возвести число в квадрат",
-    "sqrt": "Квадратный корень",
-    "abs": "Модуль числа",
-    "round": "Округлить число",
-    "bin": "Перевести целое число в двоичную систему",
-    "hex": "Перевести целое число в шестнадцатеричную систему",
-    "len": "Длина текста",
-    "bytes": "Количество байт UTF-8 в тексте",
-    "timestamp": "Текущий Unix timestamp",
-    # Light chat games and effects (20)
-    "mute": "Шуточный режим тишины (не настоящий мут)",
-    "unmute": "Снять шуточный режим тишины",
-    "vibe": "Случайная оценка атмосферы чата",
-    "mood": "Случайное настроение",
-    "welcome": "Дружелюбное приветствие",
-    "bye": "Дружелюбное прощание",
-    "thanks": "Сказать спасибо",
-    "sorry": "Нейтральное извинение",
-    "compliment": "Добрый комплимент без оценки внешности",
-    "joke": "Короткая безобидная шутка",
-    "fact": "Интересный нейтральный факт",
-    "idea": "Идея для совместного занятия",
-    "topic": "Тема для разговора",
-    "question": "Интересный вопрос собеседнику",
-    "nickname": "Случайное дружеское прозвище",
-    "ship": "Шуточное название команды из двух имён",
-    "compat": "Игровая совместимость по случайному числу",
-    "meme": "Текстовая мем-реакция",
-    "clapback": "Лёгкий добрый ответ без оскорблений",
-    "statusline": "Случайный статус",
-    # Personal utilities and formatting (15)
     "help": "Список команд",
-    "free": "Список бесплатных команд",
-    "premium": "Список Premium-команд",
+    "free": "Бесплатные команды",
+    "premium": "Дополнительные игровые команды",
     "about": "О KASKADZ",
-    "rules": "Правила использования",
-    "version": "Версия командного модуля",
-    "support": "Информация о поддержке",
-    "clearhint": "Подсказка, как скрыть команду у себя (удалить её вручную)",
-    "poll": "Создать текстовый вопрос с вариантами (без голосования)",
-    "list": "Оформить список из аргументов через |",
-    "table": "Оформить пары значений через |",
-    "dateplus": "Дата через указанное число дней",
-    "daysleft": "Дней до указанной даты YYYY-MM-DD",
-    "remindme": "Показать текст напоминания (без фонового таймера)",
-    # Extra playful tools (15)
-    "magic": "Магический ответ",
-    "glitch": "Лёгкий текстовый глитч",
-    "ascii": "Текст в простом ASCII-баннере",
-    "rain": "Текстовый дождь из символов",
-    "matrix": "Короткий текстовый эффект Matrix",
-    "spark": "Добавить звёздный стиль",
-    "ghost": "Призрачная текстовая реакция",
-    "robot": "Ответ в стиле робота",
-    "pirate": "Ответ в пиратском стиле",
-    "wizard": "Ответ в стиле волшебника",
-    "detective": "Детективная мини-загадка",
-    "mission": "Случайная безобидная миссия",
-    "achievement": "Выдать шуточное достижение",
-    "level": "Случайный игровой уровень",
-    "xp": "Начислить шуточный XP в сообщении",
+    "rules": "Правила общения",
+    "id": "ID чата",
+    "chat": "Информация о чате",
+    "date": "Дата",
+    "time": "Время",
+    "profile": "Профиль подключённого аккаунта",
+    "myid": "Твой Telegram ID",
+    "username": "Твой username",
+    "name": "Имя аккаунта",
+    "ping": "Проверка отклика",
+    "status": "Статус сессии",
+    "uptime": "Время работы сессии",
+    "chars": "Символы и слова в тексте",
+    "words": "Количество слов",
+    "coin": "Подбросить монету",
+    "dice": "Бросить кубик",
+    "d20": "Кубик на 20 граней",
+    "random": "Случайное число",
+    "choose": "Случайный выбор из вариантов",
+    "8ball": "Шуточный ответ",
+    "riddle": "Загадка другу с проверкой ответа",
+    "trivia": "Викторина с проверкой ответа",
+    "truth": "Вопрос другу с ожиданием ответа",
+    "challenge": "Небольшое задание другу",
+    "guess": "Игра «Угадай число»",
+    "quiz": "Викторина для друга",
+    "rps": "Камень, ножницы, бумага",
+    "vote": "Мини-голосование в чате",
+    "cancelgame": "Остановить текущую игру",
+    "troll": "Безобидный дружеский троллинг",
+    "fakeupdate": "Шуточное фальшивое обновление с раскрытием шутки",
+    "roast": "Мягкая дружеская подколка",
+    "compliment": "Добрый комплимент",
+    "joke": "Шутка",
+    "fact": "Интересный факт",
+    "topic": "Тема для разговора",
+    "question": "Вопрос другу",
+    "nickname": "Случайное игровое прозвище",
+    "compat": "Шуточная совместимость команды",
+    "meme": "Текстовая мем-реакция",
+    "duel": "Запустить дружеское соревнование",
+    "team": "Разделить имена на команды",
+    "upper": "Текст в верхнем регистре",
+    "lower": "Текст в нижнем регистре",
+    "reverse": "Перевернуть текст",
+    "clap": "Добавить хлопки между словами",
+    "quote": "Оформить цитату",
+    "frame": "Рамка для текста",
+    "calc": "Калькулятор",
+    "sum": "Сумма чисел",
+    "avg": "Среднее арифметическое",
+    "percent": "Посчитать процент",
+    "sqrt": "Квадратный корень",
+    "dateplus": "Дата через N дней",
+    "daysleft": "Сколько дней до даты",
 }
 
 PREMIUM = {
-    "ultra": "Расширенная случайная игровая сцена",
-    "cinema": "Кинематографичная текстовая сцена",
-    "story": "Сгенерировать короткую случайную историю",
-    "boss": "Случайный игровой босс и его характеристики",
-    "dungeon": "Случайная текстовая комната подземелья",
-    "tournament": "Сгенерировать мини-турнир на двоих",
-    "oracle": "Расширенное шуточное предсказание",
-    "roast": "Мягкая дружеская подколка без унижения",
-    "legend": "Создать шуточную легенду чата",
-    "quest": "Случайный безопасный квест",
-    "profilex": "Расширенная карточка подключённого аккаунта",
-    "statsx": "Расширенная статистика текущего сообщения",
-    "stylex": "Премиум-оформление текста",
-    "neon": "Неоновая текстовая рамка",
-    "chaos": "Случайная комбинация безопасных эффектов",
+    "bossfight": "Совместная битва с игровым боссом",
+    "treasure": "Поиск виртуального сокровища",
+    "mystery": "Детективная загадка с ответом",
+    "quizx": "Расширенная викторина",
+    "riddlex": "Сложная загадка для друга",
+    "tournament": "Турнир из трёх мини-раундов",
+    "storygame": "Совместная история: друг выбирает продолжение",
+    "luckduel": "Соревнование на удачу",
+    "secretword": "Угадай секретное слово",
+    "chain": "Цепочка слов на последнюю букву",
+    "missionx": "Расширенное безопасное задание",
+    "roastx": "Дополнительная мягкая подколка",
+    "duoxp": "Шуточные очки вашей команды",
+    "event": "Случайное событие для чата",
+    "finalround": "Финальный раунд викторины",
 }
 
 ALL = {**FREE, **PREMIUM}
 STARTED_AT = datetime.now().astimezone()
-LIMITS = {}  # chat_id -> {limit, count}; counts only, no message content stored
+GAMES = {}  # One temporary game per private chat; no message history is stored.
 
-def _numbers(args):
-    values = [float(x) for x in args.replace(",", " ").split()]
-    if not values:
-        raise ValueError
-    return values
+QUIZZES = [
+    ("Какая планета известна своими кольцами?", "сатурн"),
+    ("Сколько сторон у шестиугольника?", "6"),
+    ("Какой океан самый большой?", "тихий"),
+    ("Сколько будет 9 × 7?", "63"),
+]
+RIDDLES = [
+    ("У чего есть клавиши, но нет замков?", "пианино"),
+    ("Что становится больше, если его перевернуть: 6 или 9?", "6"),
+    ("Что можно увидеть с закрытыми глазами?", "сон"),
+]
+ROCK = {"камень", "к", "rock"}
+PAPER = {"бумага", "б", "paper"}
+SCISSORS = {"ножницы", "н", "ножницы", "scissors"}
+
+
+def _normal(value):
+    return " ".join(value.lower().strip().replace("ё", "е").split()).strip("!?.,:;")
+
 
 def _calc(expr):
     ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
            ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv,
            ast.Mod: operator.mod, ast.Pow: operator.pow, ast.USub: operator.neg,
            ast.UAdd: operator.pos}
-    def visit(n):
-        if isinstance(n, ast.Expression): return visit(n.body)
-        if isinstance(n, ast.Constant) and type(n.value) in (int, float): return n.value
-        if isinstance(n, ast.BinOp) and type(n.op) in ops:
-            a, b = visit(n.left), visit(n.right)
-            if isinstance(n.op, ast.Pow) and abs(b) > 8: raise ValueError
-            result = ops[type(n.op)](a, b)
-            if abs(result) > 10**25: raise ValueError
+    def visit(node):
+        if isinstance(node, ast.Expression):
+            return visit(node.body)
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return node.value
+        if isinstance(node, ast.BinOp) and type(node.op) in ops:
+            a, b = visit(node.left), visit(node.right)
+            if isinstance(node.op, ast.Pow) and abs(b) > 8:
+                raise ValueError
+            result = ops[type(node.op)](a, b)
+            if abs(result) > 10**25:
+                raise ValueError
             return result
-        if isinstance(n, ast.UnaryOp) and type(n.op) in ops: return ops[type(n.op)](visit(n.operand))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in ops:
+            return ops[type(node.op)](visit(node.operand))
         raise ValueError
     return visit(ast.parse(expr, mode="eval"))
 
+
 def _help_page(premium=False):
     source = PREMIUM if premium else FREE
-    label = "ПРЕМИУМ-КОМАНДЫ (БЕСПЛАТНО)" if premium else "БЕСПЛАТНЫЕ КОМАНДЫ"
-    lines = [f"{label} ({len(source)})"]
+    heading = "ДОПОЛНИТЕЛЬНЫЕ ИГРОВЫЕ" if premium else "КОМАНДЫ KASKADZ"
+    lines = [f"{heading} ({len(source)})"]
     lines.extend(f"/{name} — {desc}" for name, desc in source.items())
     return "\n".join(lines)
+
 
 async def execute(name, args, event, client, premium_enabled=False):
     text = args.strip()
     if name not in ALL:
         return None
     now = datetime.now().astimezone()
-    me = await client.get_me() if name in {"profile", "myid", "username", "name", "profilex"} else None
-    if name in {"help", "free"}: return _help_page(False)
-    if name == "premium": return _help_page(True)
-    if name == "id": return f"🆔 Chat ID: {event.chat_id}\nMessage ID: {event.id}"
+
+    if name in {"help", "free"}:
+        return _help_page(False)
+    if name == "premium":
+        return _help_page(True)
+    if name == "about":
+        return "KASKADZ — личный помощник для дружеских игр, общения и мини-троллинга."
+    if name == "rules":
+        return "Игры рассчитаны на добровольное участие. Никакого настоящего мута, спама, давления или управления чужим аккаунтом."
+    if name == "id":
+        return f"ID чата: {event.chat_id}\nID сообщения: {event.id}"
     if name == "chat":
         chat = await event.get_chat()
-        return f"Чат: {getattr(chat, 'title', None) or getattr(chat, 'first_name', None) or 'Личный чат'}\nID: {event.chat_id}"
-    if name in {"date", "time", "timestamp"}:
-        if name == "date": return now.strftime("📅 %d.%m.%Y")
-        if name == "time": return now.strftime("🕒 %H:%M:%S %Z")
-        return str(int(now.timestamp()))
-    if name in {"profile", "profilex"}:
+        title = getattr(chat, "title", None) or getattr(chat, "first_name", None) or "Личный чат"
+        return f"Чат: {title}\nID: {event.chat_id}"
+    if name == "date":
+        return now.strftime("📅 %d.%m.%Y")
+    if name == "time":
+        return now.strftime("🕒 %H:%M:%S %Z")
+    if name in {"profile", "myid", "username", "name"}:
+        me = await client.get_me()
         full = " ".join(x for x in [me.first_name, me.last_name] if x)
-        return f"Профиль подключённого аккаунта\nИмя: {full or '—'}\nUsername: @{me.username if me.username else 'не задан'}\nID: {me.id}"
-    if name == "myid": return f"Твой Telegram ID: {me.id}"
-    if name == "username": return f"Username: @{me.username}" if me.username else "Username не задан."
-    if name == "name": return " ".join(x for x in [me.first_name, me.last_name] if x) or "Имя не задано."
-    if name == "ping": return "🏓 KASKADZ: Pong!"
-    if name == "status": return "🟢 Подключённая сессия активна."
-    if name == "session": return "🔐 Сессия подключённого аккаунта активна."
-    if name == "uptime": return f"Сессия запущена: {STARTED_AT.strftime('%d.%m.%Y %H:%M:%S %Z')}"
-    if name == "whereami": return "📍 Личный чат" if event.is_private else "Команда работает только в личных чатах."
-    if name == "chatname":
-        chat = await event.get_chat()
-        return getattr(chat, "title", None) or " ".join(x for x in [getattr(chat, "first_name", None), getattr(chat, "last_name", None)] if x) or "Собеседник"
-    if name in {"chars", "count", "len"}: return f"Символов: {len(text)}\nСлов: {len(text.split())}"
-    if name == "words": return f"Слов: {len(text.split())}"
-    if name in {"coin", "flip"}: return random.choice(["🪙 Орёл!", "🪙 Решка!"])
-    if name in {"dice", "roll"}: return f"🎲 Выпало: {random.randint(1, 6)}"
-    if name == "d20": return f"🎲 Выпало: {random.randint(1, 20)}"
+        if name == "profile":
+            return f"Профиль аккаунта\nИмя: {full or '—'}\nUsername: @{me.username or 'не задан'}\nID: {me.id}"
+        if name == "myid":
+            return f"Твой Telegram ID: {me.id}"
+        if name == "username":
+            return f"Username: @{me.username}" if me.username else "Username не задан."
+        return full or "Имя не задано."
+    if name == "ping":
+        return "🏓 KASKADZ на связи!"
+    if name == "status":
+        return "🟢 Подключённая сессия активна."
+    if name == "uptime":
+        return f"Сессия запущена: {STARTED_AT.strftime('%d.%m.%Y %H:%M:%S %Z')}"
+    if name in {"chars", "words"}:
+        return f"Символов: {len(text)}\nСлов: {len(text.split())}" if name == "chars" else f"Слов: {len(text.split())}"
+
+    if name in {"guess", "quiz", "trivia", "riddle", "riddlex", "secretword", "vote",
+                "rps", "truth", "challenge", "duel", "bossfight", "treasure", "mystery",
+                "tournament", "storygame", "luckduel", "chain", "missionx", "finalround"}:
+        if event.chat_id in GAMES:
+            return "В этом чате уже идёт игра. Заверши её ответом или используй /cancelgame."
+        if name == "guess":
+            answer = random.randint(1, 20)
+            GAMES[event.chat_id] = {"kind": "guess", "answer": answer, "tries": 0, "until": now + timedelta(minutes=10)}
+            return "🎯 ИГРА «УГАДАЙ ЧИСЛО»\nЯ загадал число от 1 до 20. Друг, отправь число одним сообщением!"
+        if name in {"quiz", "trivia", "quizx", "finalround"}:
+            question, answer = random.choice(QUIZZES)
+            GAMES[event.chat_id] = {"kind": "answer", "answer": answer, "tries": 0, "until": now + timedelta(minutes=10)}
+            return f"🧠 ВИКТОРИНА\n{question}\nДруг, напиши ответ!"
+        if name in {"riddle", "riddlex", "mystery"}:
+            question, answer = random.choice(RIDDLES)
+            GAMES[event.chat_id] = {"kind": "answer", "answer": answer, "tries": 0, "until": now + timedelta(minutes=10)}
+            return f"🕵️ ЗАГАДКА\n{question}\nДруг, попробуй отгадать!"
+        if name == "secretword":
+            pairs = [("Как называется устройство, на котором играют в Minecraft?", "компьютер"),
+                     ("Как называется спутник Земли?", "луна")]
+            question, answer = random.choice(pairs)
+            GAMES[event.chat_id] = {"kind": "answer", "answer": answer, "tries": 0, "until": now + timedelta(minutes=10)}
+            return f"🔐 СЕКРЕТНОЕ СЛОВО\n{question}\nДруг, напиши ответ!"
+        if name == "vote":
+            options = [v.strip() for v in text.split("|") if v.strip()]
+            if len(options) < 2 or len(options) > 5:
+                return "Формат: /vote Пицца | Суши | Бургер (от 2 до 5 вариантов)"
+            GAMES[event.chat_id] = {"kind": "vote", "options": options, "until": now + timedelta(minutes=10)}
+            return "🗳️ ГОЛОСОВАНИЕ\n" + "\n".join(f"{i+1}. {v}" for i, v in enumerate(options)) + "\nДруг, отправь номер своего выбора."
+        if name == "rps":
+            GAMES[event.chat_id] = {"kind": "rps", "until": now + timedelta(minutes=10)}
+            return "✊ КАМЕНЬ, НОЖНИЦЫ, БУМАГА\nДруг, напиши: камень, ножницы или бумага."
+        if name == "truth":
+            prompt = random.choice(["Какую игру ты хотел бы пройти вместе?", "Какой навык хотел бы освоить?", "Какое место хотел бы посетить?"])
+            GAMES[event.chat_id] = {"kind": "reply", "until": now + timedelta(minutes=10)}
+            return "💬 ВОПРОС ДРУГУ\n" + prompt + "\nЖду ответ одним сообщением!"
+        if name in {"challenge", "missionx"}:
+            prompt = random.choice(["Назови за 10 секунд три игры, которые тебе нравятся.", "Придумай название вашей команде.", "Назови необычную идею для совместного проекта."])
+            GAMES[event.chat_id] = {"kind": "reply", "until": now + timedelta(minutes=10)}
+            return "🎯 МИНИ-ЗАДАНИЕ\n" + prompt + "\nДруг, твой ход!"
+        if name in {"duel", "luckduel", "tournament", "bossfight", "treasure", "storygame", "chain", "finalround"}:
+            prompts = {
+                "duel": "Выбери число от 1 до 10. Я тоже выберу — победит тот, кто ближе к 7!",
+                "luckduel": "Выбери число от 1 до 100. Проверим твою удачу!",
+                "tournament": "Турнир начинается! Первый раунд: напиши число от 1 до 10.",
+                "bossfight": "Пиксельный босс появился! Выбери число от 1 до 20 для атаки.",
+                "treasure": "Перед тобой три сундука. Напиши 1, 2 или 3, чтобы найти сокровище.",
+                "storygame": "Совместная история! Выбери продолжение: 1 — отправиться в лес, 2 — исследовать замок.",
+                "chain": "Цепочка слов! Напиши любое слово — следующий ход должен начинаться с его последней буквы.",
+                "finalround": "Финальный раунд! Напиши число от 1 до 20.",
+            }
+            GAMES[event.chat_id] = {"kind": name, "until": now + timedelta(minutes=10)}
+            return "🎮 " + prompts[name] + "\nДруг, твой ход!"
+    if name == "cancelgame":
+        if GAMES.pop(event.chat_id, None):
+            return "Игра остановлена."
+        return "Сейчас нет активной игры."
+
+    if name == "coin":
+        return random.choice(["🪙 Орёл!", "🪙 Решка!"])
+    if name == "dice":
+        return f"🎲 Выпало: {random.randint(1, 6)}"
+    if name == "d20":
+        return f"🎲 Выпало: {random.randint(1, 20)}"
     if name == "random":
         try:
             a, b = [int(x) for x in text.split()] if text else (1, 100)
-            if a > b or b-a > 10**9: raise ValueError
-            return f"🎲 {random.randint(a, b)}"
-        except Exception: return "Формат: /random 1 100"
+            if a > b or b - a > 10**9:
+                raise ValueError
+            return f"🎲 Выпало: {random.randint(a, b)}"
+        except Exception:
+            return "Формат: /random 1 100"
     if name == "choose":
         choices = [x.strip() for x in text.split("|") if x.strip()]
-        return f"🎯 Выбор: {random.choice(choices)}" if len(choices) >= 2 else "Формат: /choose пицца | суши | паста"
-    if name == "8ball": return random.choice(["🎱 Определённо да.", "🎱 Скорее да.", "🎱 Пока неясно.", "🎱 Спроси позже.", "🎱 Вероятнее нет."])
-    if name in {"fortune", "oracle"}: return random.choice(["Сегодня хороший день для новой идеи.", "Не спеши: лучший ответ появится после паузы.", "Неожиданная возможность может оказаться рядом.", "Планируй смело, но проверяй детали."])
-    if name in {"riddle", "detective"}: return random.choice(["Загадка: что становится больше, если его перевернуть? Ответ: число 6, если превратить его в 9.", "Загадка: у чего есть ключи, но нет замков? Ответ: у пианино.", "Загадка: что можно увидеть с закрытыми глазами? Ответ: сон."])
-    if name in {"trivia", "quiz"}: return random.choice(["Вопрос: какая планета известна кольцами? Ответ: Сатурн.", "Вопрос: сколько сторон у шестиугольника? Ответ: шесть.", "Вопрос: какой океан самый большой? Ответ: Тихий."])
-    if name == "truth": return random.choice(["Какой навык ты хотел бы освоить?", "Какое место ты хотел бы посетить?", "Какой фильм или игру ты можешь пересматривать снова?"])
-    if name in {"challenge", "mission", "quest"}: return random.choice(["Назови три вещи, за которые ты благодарен сегодня.", "Придумай название вашей команде за 10 секунд.", "Вспомни интересный факт и расскажи его."])
-    if name == "number": return f"🔢 Загадано число от 1 до 20. Подсказка: оно {'чётное' if random.randint(1,20)%2==0 else 'нечётное'}."
-    if name == "yesno": return random.choice(["Да ✅", "Нет ❌", "Возможно 🤔"])
-    if name == "team":
-        items = [x.strip() for x in text.split("|") if x.strip()]
-        if len(items) < 2: return "Формат: /team имя1 | имя2 | имя3 | имя4"
-        random.shuffle(items)
-        return "Команда A: " + ", ".join(items[::2]) + "\nКоманда B: " + ", ".join(items[1::2])
-    if name == "lottery": return f"🎟️ Твой номер: {random.randint(1000,9999)}"
-    if name == "rate": return f"Оценка идеи: {random.randint(1,10)}/10 ⭐"
-    if name == "duel": return f"⚔️ Игровой бросок: {random.randint(1,100)} очков. Только игра!"
-    if name in {"upper", "lower", "reverse", "clap", "spaces", "mock", "quote", "frame", "mirror", "repeat", "clean", "bold", "emoji", "list", "table", "poll", "stylex", "neon", "glitch", "ascii", "rain", "matrix", "spark", "ghost", "robot", "pirate", "wizard"}:
-        if not text: return f"Добавь текст после команды. Пример: /{name} Привет мир"
-        if name == "upper": return text.upper()
-        if name == "lower": return text.lower()
-        if name == "reverse": return text[::-1]
-        if name == "clap": return " 👏 ".join(text.split())
-        if name == "spaces": return " ".join(text.split())
-        if name == "mock": return "".join(c.upper() if i%2 else c.lower() for i,c in enumerate(text))
-        if name == "quote": return f"«{text}»"
-        if name == "frame": return f"╔{'═'*min(len(text),40)}╗\n{text}\n╚{'═'*min(len(text),40)}╝"
-        if name == "mirror": return " ".join(reversed(text.split()))
-        if name == "repeat": return text + "\n" + text
-        if name == "clean": return "\n".join(line.strip() for line in text.splitlines() if line.strip())
-        if name == "bold": return "".join(c if not c.isascii() else c for c in text)
-        if name == "emoji": return "✨ " + text + " 🌟"
-        if name == "list": return "\n".join(f"{i+1}. {v.strip()}" for i,v in enumerate(text.split("|")) if v.strip())
-        if name == "table": return "\n".join(f"{i+1}. {v.strip()}" for i,v in enumerate(text.split("|")) if v.strip())
-        if name == "poll": return "❓ " + text + "\nОтветьте сообщением в чате."
-        if name == "stylex": return "✦━━ " + text + " ━━✦"
-        if name == "neon": return "💠『 " + text + " 』💠"
-        if name == "glitch": return "▒" + text + "▒"
-        if name == "ascii": return "【 " + text[:80] + " 】"
-        if name == "rain": return "☔\n" + " ⋅ ".join(text[:40]) + "\n☔"
-        if name == "matrix": return "0101  " + text[:80] + "  1010"
-        if name == "spark": return "✧･ﾟ: " + text + " :･ﾟ✧"
-        if name == "ghost": return "👻 " + text
-        if name == "robot": return "БИП-БОП: " + text
-        if name == "pirate": return "Йо-хо-хо! " + text
-        if name == "wizard": return "✨ По волшебству: " + text
-    if name in {"calc", "sum", "avg", "min", "max", "percent", "square", "sqrt", "abs", "round", "bin", "hex"}:
+        return f"🎯 Выбор: {random.choice(choices)}" if len(choices) >= 2 else "Формат: /choose чай | кофе"
+    if name == "8ball":
+        return random.choice(["🎱 Определённо да.", "🎱 Скорее да.", "🎱 Пока неясно.", "🎱 Спроси позже.", "🎱 Вероятнее нет."])
+    if name == "troll":
+        return random.choice([
+            "🚨 KASKADZ обнаружил подозрительно высокий уровень крутости в этом чате...\n✅ Проверка завершена: это просто твой друг 😎",
+            "📡 Сканирование друга... Найдено: 99% мемов, 1% серьёзности. Проверка шуточная 😂",
+            "⚠️ Внимание! Друг временно назначен главным по хорошему настроению. Отменить нельзя, потому что это комплимент 😄",
+        ])
+    if name == "fakeupdate":
+        return "⚙️ KASKADZ устанавливает обновление дружбы: 1%... 50%... 99%...\n✅ Шутка! Никаких изменений в телефоне или аккаунте не происходит 😄"
+    if name in {"roast", "roastx"}:
+        return random.choice(["Ты так долго выбираешь игру, что успеваешь пройти её меню 😄", "Твой план настолько секретный, что даже план пока не в курсе 😂", "У тебя режим энергосбережения даже у идей включён 😄"])
+    if name == "compliment":
+        return random.choice(["С тобой весело играть!", "Ты умеешь придумывать интересные идеи.", "Хороший друг — редкий бонус, и это про тебя."])
+    if name == "joke":
+        return random.choice(["Почему компьютер не спорит? У него нет аргументов — только данные.", "— Ты готов? — Да. — Тогда начинаем ждать.", "У программиста выходной: он просто закрыл все задачи."])
+    if name == "fact":
+        return random.choice(["У осьминога три сердца.", "У пчёл пять глаз.", "Банан с точки зрения ботаники считается ягодой."])
+    if name in {"topic", "question"}:
+        return random.choice(["Какую игру стоит попробовать вместе?", "Если бы вы создали игру, о чём она была бы?", "Какой навык было бы интересно освоить вдвоём?"])
+    if name == "nickname":
+        return random.choice(["Капитан Пиксель", "Мастер Кубик", "Профессор Мем", "Лорд Клавиша", "Генерал Лаг"])
+    if name in {"compat", "duoxp"}:
+        return f"🤝 Командная совместимость: {random.randint(50, 100)}% (шуточные очки, не реальная оценка)."
+    if name == "meme":
+        return random.choice(["Когда игра запустилась с первого раза: подозрительно.", "План был идеален. Потом пришёл понедельник.", "Я: сейчас быстро. Также я через два часа:"])
+    if name == "event":
+        return random.choice(["Событие: сегодня вы команда исследователей пиксельного мира.", "Событие: бонус +10 к удаче на следующий бросок.", "Событие: найден редкий артефакт хорошего настроения."])
+    if name == "missionx":
+        return "Миссия: придумайте название своей команде за одну минуту."
+    if name == "duo":
+        return "Вы команда KASKADZ! (шуточный статус)."
+
+    if name in {"upper", "lower", "reverse", "clap", "quote", "frame"}:
+        if not text:
+            return f"Добавь текст после команды. Пример: /{name} Привет"
+        if name == "upper":
+            return text.upper()
+        if name == "lower":
+            return text.lower()
+        if name == "reverse":
+            return text[::-1]
+        if name == "clap":
+            return " 👏 ".join(text.split())
+        if name == "quote":
+            return f"«{text}»"
+        return f"╔{'═' * min(len(text), 40)}╗\n{text}\n╚{'═' * min(len(text), 40)}╝"
+
+    if name in {"calc", "sum", "avg", "percent", "sqrt"}:
         try:
-            if name == "calc": return f"🧮 { _calc(text) }"
-            nums = _numbers(text)
-            x = nums[0]
-            if name == "sum": result = sum(nums)
-            elif name == "avg": result = sum(nums)/len(nums)
-            elif name == "min": result = min(nums)
-            elif name == "max": result = max(nums)
-            elif name == "percent" and len(nums) == 2: result = nums[0]*nums[1]/100
-            elif name == "square": result = x*x
-            elif name == "sqrt" and x >= 0: result = x**0.5
-            elif name == "abs": result = abs(x)
-            elif name == "round": result = round(x)
-            elif name == "bin": return bin(int(x))
-            elif name == "hex": return hex(int(x))
-            else: return "Проверь аргументы. Например: /percent 200 15"
+            if name == "calc":
+                return f"🧮 {_calc(text)}"
+            nums = [float(x) for x in text.replace(",", " ").split()]
+            if not nums:
+                raise ValueError
+            if name == "sum":
+                result = sum(nums)
+            elif name == "avg":
+                result = sum(nums) / len(nums)
+            elif name == "percent" and len(nums) == 2:
+                result = nums[0] * nums[1] / 100
+            elif name == "sqrt" and nums[0] >= 0:
+                result = nums[0] ** 0.5
+            else:
+                return "Проверь формат. Например: /percent 200 15"
             return f"🧮 {result}"
-        except Exception: return "Не удалось вычислить. Проверь числа и формат."
-    if name == "bytes": return f"UTF-8 байт: {len(text.encode('utf-8'))}"
+        except Exception:
+            return "Не удалось вычислить. Проверь числа."
     if name == "dateplus":
         try:
             from datetime import timedelta
             return (now + timedelta(days=int(text))).strftime("%d.%m.%Y")
-        except Exception: return "Формат: /dateplus 7"
+        except Exception:
+            return "Формат: /dateplus 7"
     if name == "daysleft":
         try:
             from datetime import date
-            target = date.fromisoformat(text)
-            return f"Дней до даты: {(target-date.today()).days}"
-        except Exception: return "Формат: /daysleft 2027-01-01"
-    if name == "remindme": return "📝 Напоминание для этого чата: " + (text or "текст не указан") + "\nЭто заметка в сообщении, не фоновый таймер."
-    if name == "limit":
-        if text.lower() in {"off", "выкл", "stop"}:
-            LIMITS.pop(event.chat_id, None)
-            return "Лимит сообщений отключён для этого чата."
-        try:
-            amount = int(text)
-            if not 1 <= amount <= 500: raise ValueError
-            LIMITS[event.chat_id] = {"limit": amount, "count": 0}
-            return f"🔢 Счётчик включён: уведомлю, когда собеседник отправит {amount} сообщений. Сообщения не удаляются и не блокируются. Отключить: /limit off"
-        except ValueError:
-            return "Формат: /limit 15 или /limit off (от 1 до 500)."
-    if name == "mute": return "🔕 Шуточный режим тишины включён. Это только игровой статус: Telegram не позволяет обычному аккаунту заглушить собеседника в личном чате. Снять его можно командой /unmute."
-    if name == "unmute": return "🔔 Шуточный режим тишины выключен."
-    if name == "vibe": return f"Атмосфера чата: {random.randint(1,100)}% ✨"
-    if name == "mood": return random.choice(["Настроение: спокойное 🌿", "Настроение: энергичное ⚡", "Настроение: игровое 🎮"])
-    if name == "welcome": return "👋 Привет! Хорошего общения!"
-    if name == "bye": return "👋 До встречи!"
-    if name == "thanks": return "🙏 Спасибо!"
-    if name == "sorry": return "🤝 Извини, если что-то пошло не так."
-    if name == "compliment": return random.choice(["Классно, что ты умеешь поддержать разговор.", "У тебя отличное чувство юмора.", "С тобой можно обсудить много интересного."])
-    if name == "joke": return random.choice(["Почему программист любит тёмный режим? Потому что светлые темы слишком много раскрывают.", "— У тебя есть план? — Да, но он пока в режиме черновика.", "Компьютер устал — у него слишком много открытых окон."])
-    if name == "fact": return random.choice(["У осьминога три сердца.", "Молния может быть горячее поверхности Солнца.", "Банан — ягода с точки зрения ботаники."])
-    if name in {"idea", "topic", "question"}: return random.choice(["Обсудите игру, которую хотите создать.", "Какой навык было бы интересно освоить вместе?", "Какое место вы хотели бы посетить?"])
-    if name == "nickname": return random.choice(["Капитан Пиксель", "Мастер Кубик", "Профессор Мем", "Лорд Клавиша"])
-    if name == "ship": return "🚀 Команда: " + (text or "Два игрока") + " — название придумайте вместе!"
-    if name == "compat": return f"Совместимость команды: {random.randint(50,100)}% (шуточный показатель)."
-    if name == "meme": return random.choice(["Когда всё работает с первого раза: подозрительно.", "План был идеален. Реальность не согласилась.", "Я: сейчас быстро. Также я через два часа:"])
-    if name == "clapback": return random.choice(["Сильный аргумент, записываю в историю 😄", "Ладно, этот раунд за тобой 😄", "Хорошая попытка, но я сохраняю спокойствие 😎"])
-    if name == "statusline": return random.choice(["На связи.", "Загружаю хорошее настроение…", "Режим продуктивности: включён."])
-    if name == "about": return "KASKADZ — личный Telegram-проект с командами в личных чатах."
-    if name == "rules": return "Команды запускает только владелец подключённого аккаунта. Не используйте их для давления, спама или нарушения приватности."
-    if name == "version": return "KASKADZ Commands 1.0 — 115 Free + 15 Premium."
-    if name == "support": return "Создатель: @Kaskadz_official"
-    if name == "clearhint": return "Команда остаётся в истории как обычное сообщение. При необходимости удали её вручную в Telegram."
-    if name == "magic": return random.choice(["✨ Ответ скрыт в следующем хорошем решении.", "🔮 Сегодня удача любит подготовленных.", "✨ Магия? Нет, просто хорошая идея."])
-    if name == "achievement": return random.choice(["🏆 Достижение: Отличный собеседник", "🏆 Достижение: Мастер идей", "🏆 Достижение: Спокойствие уровня PRO"])
-    if name == "level": return f"🎮 Уровень чата: {random.randint(1,99)}"
-    if name == "xp": return f"✨ +{random.randint(10,250)} XP (шуточные очки)"
-    if name == "ultra": return "⚡ ULTRA: Событие дня — редкий бонус к настроению!"
-    if name == "cinema": return "🎬 СЦЕНА: Ночь. Экран светится. Два игрока готовятся к новой истории…"
-    if name == "story": return "📖 Однажды два друга решили сделать идеальный проект. Первым делом они придумали название, а затем забыли, зачем открыли заметки."
-    if name == "boss": return f"👾 Босс: Пиксельный Страж\nУровень: {random.randint(5,50)}\nСложность: {random.choice(['Лёгкая','Средняя','Высокая'])}"
-    if name == "dungeon": return "🏰 Комната: Зал зеркал. На стене загадка, а в сундуке — записка с подсказкой."
-    if name == "tournament": return "🏆 Мини-турнир: 1) Викторина 2) Угадай число 3) Загадка. Победителя выберите по ответам."
-    if name == "roast": return random.choice(["Ты настолько любишь обновления, что даже чай ждёшь версии 2.0 😄", "Твой план такой секретный, что даже ты его пока не знаешь 😄"])
-    if name == "legend": return "📜 Легенда гласит: в этом чате однажды появилось сообщение, которое никто не смог превзойти."
-    if name == "profilex": return f"Премиум-карточка\nИмя: {me.first_name or '—'}\nUsername: @{me.username or 'не задан'}\nID: {me.id}"
-    if name == "statsx": return f"📊 Символов: {len(text)}\nСлов: {len(text.split())}\nСтрок: {len(text.splitlines())}"
-    if name == "chaos": return random.choice(["🎲 Случайное событие: +100 к хорошему настроению.", "🌪️ Хаос-режим: все планы требуют перезагрузки.", "✨ Секретный бонус: улыбка собеседника."])
-    return "Команда распознана."
+            return f"Дней до даты: {(date.fromisoformat(text) - date.today()).days}"
+        except Exception:
+            return "Формат: /daysleft 2027-01-01"
+    return "Команда не найдена."
+
 
 def install(client, premium_enabled=True):
     @client.on(events.NewMessage(incoming=True))
-    async def incoming_counter(event):
-        if not event.is_private or event.chat_id not in LIMITS:
+    async def friend_game_reply(event):
+        if not event.is_private or not event.message.message:
             return
-        state = LIMITS[event.chat_id]
-        state["count"] += 1
-        if state["count"] == state["limit"]:
-            await event.respond(f"🔔 Счётчик KASKADZ: достигнут лимит в {state['limit']} сообщений. Это только уведомление — чат остаётся открытым.")
-            LIMITS.pop(event.chat_id, None)
+        state = GAMES.get(event.chat_id)
+        if not state:
+            return
+        if datetime.now().astimezone() > state["until"]:
+            GAMES.pop(event.chat_id, None)
+            await event.respond("⌛ Время игры истекло. Если хотите сыграть ещё, запусти команду заново.")
+            return
+
+        answer = _normal(event.raw_text)
+        kind = state["kind"]
+        if kind == "guess":
+            try:
+                number = int(answer)
+                if not 1 <= number <= 20:
+                    raise ValueError
+            except ValueError:
+                await event.respond("Напиши целое число от 1 до 20.")
+                return
+            state["tries"] += 1
+            target = state["answer"]
+            if number == target:
+                GAMES.pop(event.chat_id, None)
+                await event.respond(f"🎉 Угадал! Число было {target}. Попыток: {state['tries']}.")
+            elif state["tries"] >= 6:
+                GAMES.pop(event.chat_id, None)
+                await event.respond(f"Игра окончена. Загаданное число: {target}. Попробуем ещё раз?")
+            else:
+                await event.respond("Больше ⬆️" if number < target else "Меньше ⬇️")
+            return
+        if kind in {"answer"}:
+            state["tries"] += 1
+            if answer == state["answer"] or (state["answer"] == "6" and answer == "шесть"):
+                GAMES.pop(event.chat_id, None)
+                await event.respond("✅ Правильно! Отличный ответ.")
+            elif state["tries"] >= 3:
+                GAMES.pop(event.chat_id, None)
+                await event.respond(f"Попытки закончились. Ответ: {state['answer']}.")
+            else:
+                await event.respond("Пока не угадал. Попробуй ещё раз!")
+            return
+        if kind == "vote":
+            try:
+                choice = int(answer)
+                options = state["options"]
+                if not 1 <= choice <= len(options):
+                    raise ValueError
+            except ValueError:
+                await event.respond(f"Отправь номер от 1 до {len(state['options'])}.")
+                return
+            GAMES.pop(event.chat_id, None)
+            await event.respond(f"🗳️ Голос принят: {options[choice - 1]}")
+            return
+        if kind == "rps":
+            choices = {"камень": ROCK, "бумага": PAPER, "ножницы": SCISSORS}
+            player = next((key for key, aliases in choices.items() if answer in aliases), None)
+            if not player:
+                await event.respond("Напиши: камень, ножницы или бумага.")
+                return
+            bot_choice = random.choice(["камень", "бумага", "ножницы"])
+            GAMES.pop(event.chat_id, None)
+            if player == bot_choice:
+                result = "Ничья!"
+            elif (player, bot_choice) in {("камень", "ножницы"), ("ножницы", "бумага"), ("бумага", "камень")}:
+                result = "Ты выиграл! 🏆"
+            else:
+                result = "На этот раз выиграл KASKADZ 😎"
+            await event.respond(f"✊ Ты: {player}\nKASKADZ: {bot_choice}\n{result}")
+            return
+        GAMES.pop(event.chat_id, None)
+        if kind == "reply":
+            await event.respond("💬 Ответ принят! Спасибо за участие 😄")
+        elif kind == "duel":
+            try:
+                number = int(answer)
+                if not 1 <= number <= 10:
+                    raise ValueError
+                bot_number = random.randint(1, 10)
+                await event.respond(f"Твоё число: {number}. Число KASKADZ: {bot_number}. " +
+                                    ("Ты выиграл!" if abs(number-7) < abs(bot_number-7) else "Раунд за KASKADZ!"))
+            except ValueError:
+                await event.respond("Напиши число от 1 до 10.")
+                GAMES[event.chat_id] = state
+        elif kind == "luckduel":
+            try:
+                number = int(answer)
+                if not 1 <= number <= 100:
+                    raise ValueError
+                await event.respond(f"Твой результат: {number}. 🎲 Проверка удачи завершена!")
+            except ValueError:
+                await event.respond("Напиши число от 1 до 100.")
+                GAMES[event.chat_id] = state
+        elif kind in {"tournament", "finalround"}:
+            await event.respond("Раунд завершён! 🏁")
+        elif kind == "bossfight":
+            await event.respond("💥 Атака засчитана! Пиксельный босс повержен в дружеской игре.")
+        elif kind == "treasure":
+            await event.respond(random.choice(["💎 Ты нашёл виртуальный кристалл!", "🪙 Ты нашёл золотую монету!", "📦 Сундук оказался полон конфет!"]))
+        elif kind == "storygame":
+            await event.respond("📖 Отличный выбор! В истории открывается новая глава.")
+        elif kind == "chain":
+            word = answer
+            await event.respond(f"🔗 Первое слово: {word}. Теперь ход владельца — слово на букву «{word[-1]}».")
+        elif kind == "reply":
+            await event.respond("Ответ принят!")
+    
     @client.on(events.NewMessage(outgoing=True, pattern=r"^/([a-zA-Z0-9_]+)(?:\s+(.*))?$"))
     async def command_handler(event):
         if not event.is_private:
@@ -382,12 +464,9 @@ def install(client, premium_enabled=True):
         try:
             result = await execute(name, args, event, client, premium_enabled=premium_enabled)
             if result:
-                # Split long help pages into Telegram-safe messages.
-                chunks = [result[i:i+3800] for i in range(0, len(result), 3800)]
-                for chunk in chunks:
-                    await event.reply(chunk)
+                for chunk_start in range(0, len(result), 3800):
+                    await event.reply(result[chunk_start:chunk_start + 3800])
         except Exception:
             import logging
             logging.getLogger("kaskadz.commands").exception("Command failed: %s", name)
             await event.reply("Команда не выполнилась. Проверь аргументы и подключение.")
-
