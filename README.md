@@ -47,3 +47,18 @@ Creator: [@Kaskadz_official](https://t.me/Kaskadz_official)
 Игра ждёт ответ до 10 минут. Одновременно в одном личном чате работает одна игра. Состояние игры хранится в памяти и сбрасывается после перезапуска программы.
 
 Команды не мутят собеседника, не удаляют его сообщения, не рассылают массовые сообщения и не меняют настройки чужого аккаунта. Друг может участвовать ответами, но запуск команд остаётся за владельцем подключённого аккаунта.
+
+
+## Local or server deployment with Docker
+
+1. Copy `.env.example` to `.env`.
+2. Fill in `BOT_TOKEN`, `API_ID`, `API_HASH` and the numeric `OWNER_TELEGRAM_ID`.
+3. Run `docker compose up -d --build`.
+4. View logs with `docker compose logs -f kaskadz`.
+5. Stop with `docker compose down`.
+
+Docker Compose keeps the Telethon session in a named persistent volume and restarts the container after a process or host restart. Back up that volume securely. The session is sensitive account access: do not upload it to GitHub or share it.
+
+## Automated checks
+
+GitHub Actions runs Python compilation and the unit tests on pushes and pull requests to `main`. The checks do not replace a live Telegram test with the bot and the owner's own account.
