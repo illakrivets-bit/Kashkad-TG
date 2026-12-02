@@ -59,7 +59,7 @@ FREE = {
     "count": "Посчитать символы и слова",
     "mock": "Шуточный чередующийся регистр",
     "bold": "Выделить текст псевдо-жирным Unicode",
-    "small": "Сделать текст компактным",
+    "limit": "Посчитать сообщения собеседника и уведомить о достижении лимита",
     "emoji": "Добавить нейтральные эмодзи",
     "quote": "Оформить текст как цитату",
     "frame": "Добавить рамку к тексту",
@@ -156,6 +156,7 @@ PREMIUM = {
 
 ALL = {**FREE, **PREMIUM}
 STARTED_AT = datetime.now().astimezone()
+LIMITS = {}  # chat_id -> {limit, count}; counts only, no message content stored
 
 def _numbers(args):
     values = [float(x) for x in args.replace(",", " ").split()]
@@ -183,7 +184,7 @@ def _calc(expr):
 
 def _help_page(premium=False):
     source = PREMIUM if premium else FREE
-    label = "PREMIUM" if premium else "БЕСПЛАТНЫЕ"
+    label = "ПРЕМИУМ-КОМАНДЫ (БЕСПЛАТНО)" if premium else "БЕСПЛАТНЫЕ КОМАНДЫ"
     lines = [f"{label} КОМАНДЫ ({len(source)})"]
     lines.extend(f"/{name} — {desc}" for name, desc in source.items())
     return "\n".join(lines)
@@ -192,8 +193,6 @@ async def execute(name, args, event, client, premium_enabled=False):
     text = args.strip()
     if name not in ALL:
         return None
-    if name in PREMIUM and not premium_enabled:
-        return "🔒 Эта команда доступна в KASKADZ Premium."
     now = datetime.now().astimezone()
     me = await client.get_me() if name in {"profile", "myid", "username", "name", "profilex"} else None
     if name in {"help", "free"}: return _help_page(False)
@@ -250,7 +249,7 @@ async def execute(name, args, event, client, premium_enabled=False):
     if name == "lottery": return f"🎟️ Твой номер: {random.randint(1000,9999)}"
     if name == "rate": return f"Оценка идеи: {random.randint(1,10)}/10 ⭐"
     if name == "duel": return f"⚔️ Игровой бросок: {random.randint(1,100)} очков. Только игра!"
-    if name in {"upper", "lower", "reverse", "clap", "spaces", "mock", "quote", "frame", "mirror", "repeat", "clean", "bold", "small", "emoji", "list", "table", "poll", "stylex", "neon", "glitch", "ascii", "rain", "matrix", "spark", "ghost", "robot", "pirate", "wizard"}:
+    if name in {"upper", "lower", "reverse", "clap", "spaces", "mock", "quote", "frame", "mirror", "repeat", "clean", "bold", "emoji", "list", "table", "poll", "stylex", "neon", "glitch", "ascii", "rain", "matrix", "spark", "ghost", "robot", "pirate", "wizard"}:
         if not text: return f"Добавь текст после команды. Пример: /{name} Привет мир"
         if name == "upper": return text.upper()
         if name == "lower": return text.lower()
@@ -264,7 +263,6 @@ async def execute(name, args, event, client, premium_enabled=False):
         if name == "repeat": return text + "\n" + text
         if name == "clean": return "\n".join(line.strip() for line in text.splitlines() if line.strip())
         if name == "bold": return "".join(c if not c.isascii() else c for c in text)
-        if name == "small": return text[:180]
         if name == "emoji": return "✨ " + text + " 🌟"
         if name == "list": return "\n".join(f"{i+1}. {v.strip()}" for i,v in enumerate(text.split("|")) if v.strip())
         if name == "table": return "\n".join(f"{i+1}. {v.strip()}" for i,v in enumerate(text.split("|")) if v.strip())
@@ -312,6 +310,17 @@ async def execute(name, args, event, client, premium_enabled=False):
             return f"Дней до даты: {(target-date.today()).days}"
         except Exception: return "Формат: /daysleft 2027-01-01"
     if name == "remindme": return "📝 Напоминание для этого чата: " + (text or "текст не указан") + "\nЭто заметка в сообщении, не фоновый таймер."
+    if name == "limit":
+        if text.lower() in {"off", "выкл", "stop"}:
+            LIMITS.pop(event.chat_id, None)
+            return "Лимит сообщений отключён для этого чата."
+        try:
+            amount = int(text)
+            if not 1 <= amount <= 500: raise ValueError
+            LIMITS[event.chat_id] = {"limit": amount, "count": 0}
+            return f"🔢 Счётчик включён: уведомлю, когда собеседник отправит {amount} сообщений. Сообщения не удаляются и не блокируются. Отключить: /limit off"
+        except ValueError:
+            return "Формат: /limit 15 или /limit off (от 1 до 500)."
     if name == "mute": return "🔕 Шуточный режим тишины включён. Это только игровой статус: Telegram не позволяет обычному аккаунту заглушить собеседника в личном чате. Снять его можно командой /unmute."
     if name == "unmute": return "🔔 Шуточный режим тишины выключен."
     if name == "vibe": return f"Атмосфера чата: {random.randint(1,100)}% ✨"
@@ -352,7 +361,16 @@ async def execute(name, args, event, client, premium_enabled=False):
     if name == "chaos": return random.choice(["🎲 Случайное событие: +100 к хорошему настроению.", "🌪️ Хаос-режим: все планы требуют перезагрузки.", "✨ Секретный бонус: улыбка собеседника."])
     return "Команда распознана."
 
-def install(client, premium_enabled=False):
+def install(client, premium_enabled=True):
+    @client.on(events.NewMessage(incoming=True))
+    async def incoming_counter(event):
+        if not event.is_private or event.chat_id not in LIMITS:
+            return
+        state = LIMITS[event.chat_id]
+        state["count"] += 1
+        if state["count"] == state["limit"]:
+            await event.respond(f"🔔 Счётчик KASKADZ: достигнут лимит в {state['limit']} сообщений. Это только уведомление — чат остаётся открытым.")
+            LIMITS.pop(event.chat_id, None)
     @client.on(events.NewMessage(outgoing=True, pattern=r"^/([a-zA-Z0-9_]+)(?:\s+(.*))?$"))
     async def command_handler(event):
         if not event.is_private:
